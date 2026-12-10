@@ -7,16 +7,16 @@ Sistem manajemen inventaris komponen elektronika berbasis cloud *serverless* unt
 
 ---
 
-## Arsitektur Sistem & Tech Stack
+## Arsitektur Akhir — As-Built
 
 ```mermaid
 flowchart LR
-    User["Client<br/>Asisten Lab"] <-->|"1. HTTPS JSON"| Entry["Lambda Function URL<br/>POST /items<br/>GET /items<br/>GET /items/{id}<br/>PUT /items/{id}<br/>DELETE /items/{id}<br/>POST /items/{id}/upload-url"]
+    User["Asisten Lab<br/>React + TypeScript SPA"] <-->|"1. HTTPS JSON + CORS"| APIGW["Amazon API Gateway<br/>HTTP API v2<br/>POST/GET/PUT/DELETE /items<br/>POST /items/{id}/upload-url"]
     User <-->|"4. Upload / View Foto via Pre-signed URL"| S3[("Amazon S3<br/>Private Bucket<br/>Component Photos")]
 
-    subgraph AWS["AWS Cloud - Default AWS Managed Network"]
+    subgraph AWS["AWS Cloud — ap-southeast-2 Default Managed Network"]
         direction LR
-        Entry <-->|"2. Invoke"| Lambda["AWS Lambda<br/>CRUD Logic, Validation, & Pre-sign"]
+        APIGW <-->|"2. Proxy Event v2.0"| Lambda["AWS Lambda<br/>Go provided.al2023<br/>CRUD, Validation & Pre-sign"]
         IAM["IAM Execution Role<br/>Least Privilege<br/>- AWSLambdaBasicExecutionRole<br/>- DynamoDB CRUD Policy<br/>- S3 Media Policy"] -.->|"Assume Role"| Lambda
         Lambda <-->|"3. CRUD Ops"| DDB[("Amazon DynamoDB<br/>Table: LabComponentInventory<br/>PK: item_id<br/>Mode: On-Demand")]
         Lambda -.->|"Pre-sign / Delete"| S3
@@ -24,13 +24,15 @@ flowchart LR
     end
 ```
 
-- **HTTPS Entrypoint:** **AWS Lambda Function URL** dengan konfigurasi CORS `Access-Control-Allow-Origin: *` yang meneruskan request HTTPS langsung ke fungsi AWS Lambda.
-- **AWS Lambda — Go Runtime `provided.al2023`:** Binary Linux `bootstrap` menggunakan Go dan AWS SDK for Go v2 dengan arsitektur *Separation of Concerns*.
+### Daftar Layanan AWS yang Digunakan
+- **Amazon API Gateway (HTTP API v2):** Pintu masuk RESTful API publik berbasis HTTPS, menangani routing eksplisit serta konfigurasi CORS `Access-Control-Allow-Origin: *`.
+- **AWS Lambda (Go Runtime `provided.al2023`):** Compute serverless berbasis binary Linux `bootstrap` menggunakan Go dan AWS SDK for Go v2 dengan arsitektur *Separation of Concerns*.
 - **Amazon DynamoDB:** Database NoSQL serverless dengan satu tabel tunggal `LabComponentInventory` menggunakan mode kapasitas **On-Demand** `PAY_PER_REQUEST`.
-- **Amazon S3:** Bucket privat terkonfigurasi CORS untuk menyimpan foto komponen elektronika, diakses aman menggunakan S3 Pre-signed URL dari AWS Lambda.
-- **IAM Execution Role:** Prinsip *least privilege* pada `template.yaml` meliputi `PutItem`, `GetItem`, `Scan`, `UpdateItem`, `DeleteItem`, akses objek S3, serta CloudWatch Logs, dengan dukungan `ExistingRoleArn` berupa `LabRole` untuk AWS Academy Sandbox.
-- **Jaringan:** Menggunakan jaringan terkelola default AWS tanpa VPC kustom maupun NAT Gateway untuk *cold-start* rendah dan biaya operasional minimal.
-- **Frontend Client — React SPA:** Vite, React, dan TypeScript untuk tabel inventaris, indikator stok menipis `stock_qty <= min_stock`, serta form tambah, edit, dan hapus komponen — *dalam tahap pengembangan*.
+- **Amazon S3:** Bucket privat terkonfigurasi `BlockPublicAcls: true` dan CORS untuk menyimpan foto komponen elektronika, diakses secara aman melalui S3 Pre-signed URL berbatas waktu.
+- **IAM Execution Role:** Role dengan prinsip *least privilege* pada `template.yaml` untuk `PutItem`, `GetItem`, `Scan`, `UpdateItem`, `DeleteItem`, akses objek S3 pada bucket terkait, serta pengiriman log ke CloudWatch.
+- **Amazon CloudWatch Logs:** Menyimpan log eksekusi, latensi, serta pelacakan error dari AWS Lambda.
+- **AWS CloudFormation:** Mengelola seluruh provisioning dan cleanup infrastruktur secara otomatis dan *reproducible*.
+- **Frontend Client — React SPA:** Vite, React, dan TypeScript dengan arsitektur *Separation of Concerns* (`types`, `api`, `utils`, `hooks`, `components`) yang terhubung ke endpoint HTTPS API Gateway.
 
 ---
 
@@ -39,7 +41,7 @@ flowchart LR
 ### 1. Repository & Documentation
 - [x] Inisialisasi repositori Git & struktur folder *Separation of Concerns*
 - [x] Progress tracker: [docs/progress_backend.md](docs/progress_backend.md) & [docs/progress_frontend.md](docs/progress_frontend.md)
-- [x] Dokumentasi README, skema data, dan kontrak API
+- [x] Dokumentasi README, arsitektur akhir, kontrak API, langkah deployment, & cleanup
 
 ### 2. Backend Core — Go, AWS Lambda, DynamoDB, & S3
 - [x] Environment configuration loader di `internal/config/`
@@ -54,19 +56,18 @@ flowchart LR
 - [x] Entrypoints AWS Lambda `provided.al2023` di `cmd/lambda/` & local demo server di `cmd/local/`
 - [x] Verifikasi `go test -v ./...` & cross-compile `GOOS=linux GOARCH=amd64` untuk `bootstrap`
 
-### 3. Infrastructure & AWS Connectivity
-- [x] CloudFormation template `infra/template.yaml` untuk DynamoDB, S3 bucket privat, IAM, Lambda, API Gateway / Function URL
-- [x] Skrip build binary Lambda `infra/build.ps1`
-- [x] Skrip deploy AWS CLI dengan dukungan `LabRole` Sandbox `infra/deploy.ps1`
-- [x] Skrip uji konektivitas CRUD otomatis `infra/verify.ps1`
-- [x] Verifikasi deploy & konektivitas CRUD + S3 Pre-signed URL live di AWS Sandbox `us-east-1` + CloudWatch Logs
+### 3. Infrastructure & AWS Testing
+- [x] CloudFormation template `infra/template.yaml` untuk DynamoDB, S3 bucket privat, IAM least-privilege, Lambda, & API Gateway HTTP API
+- [x] Skrip build binary Lambda (`infra/build.ps1`), deploy (`infra/deploy.ps1`), & cleanup (`infra/cleanup.ps1`)
+- [x] Skrip uji CRUD (`infra/verify.ps1`) & uji Persistensi, Keamanan, dan Failure/Recovery (`infra/test-security-recovery.ps1`)
+- [x] Verifikasi deploy & konektivitas API Gateway live di AWS (`ap-southeast-2`) + CloudWatch Logs
 
 ### 4. Frontend Client — React + TypeScript SPA
-- [ ] Scaffold Vite + React + TypeScript: `vite.config.ts`, `tsconfig.json`, `index.html`
-- [ ] TypeScript contracts & API client di `src/types/` dan `src/api/`
-- [ ] Pure helpers & custom hook `useInventory` di `src/utils/` dan `src/hooks/`
-- [ ] Dashboard UI: `StatsBar`, `InventoryTable` dengan `stock_qty <= min_stock`, & modal CRUD di `src/components/`
-- [ ] Integrasi end-to-end dengan endpoint AWS & build produksi untuk S3 static hosting
+- [x] Scaffold Vite + React + TypeScript: `vite.config.ts`, `tsconfig.json`, `index.html`, `src/vite-env.d.ts`
+- [x] TypeScript contracts & API client di `src/types/` dan `src/api/`
+- [x] Pure helpers & custom hook `useInventory` di `src/utils/` dan `src/hooks/`
+- [x] Dashboard UI: `StatsBar`, `FilterBar`, `InventoryTable` dengan `stock_qty <= min_stock`, & modal CRUD (`ComponentFormDialog`, `DeleteConfirmDialog`) di `src/components/`
+- [x] Verifikasi build produksi `npm run build` (`tsc -b && vite build`)
 
 ---
 
@@ -85,7 +86,7 @@ flowchart LR
 | `drawer_location` | String | Kode rak atau laci penyimpanan | `"RAK-A2"` |
 | `condition` | String | Status kondisi fisik: `NEW`, `GOOD`, `DEFECTIVE` | `"GOOD"` |
 | `image_key` | String | Object key foto komponen di Amazon S3 | `"items/CMP-001/stm32.png"` |
-| `updated_at` | String | Timestamp pembaruan terakhir format ISO 8601 | `"2026-11-25T23:20:00Z"` |
+| `updated_at` | String | Timestamp pembaruan terakhir format ISO 8601 | `"2026-12-10T06:00:00Z"` |
 
 ---
 
@@ -104,29 +105,49 @@ Seluruh respons mengembalikan format JSON dengan header CORS `Access-Control-All
 
 ---
 
-## Cara Menjalankan & Deployment
+## Cara Menjalankan, Pengujian, Deployment, & Cleanup
 
-### Uji Lokal — Tanpa AWS
+### 1. Uji Lokal — Tanpa AWS
 ```powershell
-# 1. Jalankan unit test backend
+# Backend unit tests & local demo server
 cd backend
 go test -v ./...
-
-# 2. Jalankan local demo server di port 8080 dengan in-memory store
 go run ./cmd/local
 
-# 3. Uji seluruh endpoint CRUD lokal dari terminal baru
-.\infra\verify.ps1 -ApiUrl "http://localhost:8080"
+# Frontend development server (terminal baru)
+cd frontend
+npm install
+npm run dev
 ```
 
-### Deploy & Uji Konektivitas di AWS
+### 2. Deploy ke AWS (`ap-southeast-2`)
 ```powershell
-# Mode AWS Academy Cloud Foundations Sandbox menggunakan LabRole & Lambda Function URL
-.\infra\deploy.ps1 -UseLabRole -EndpointMode FunctionUrl
+# Deploy API Gateway HTTP API + IAM Least-Privilege + Lambda + DynamoDB + S3
+.\infra\deploy.ps1 -Region ap-southeast-2 -EndpointMode ApiGateway
+```
+Setelah `ApiEndpoint` muncul di output, salin ke `frontend/.env`:
+```env
+VITE_API_BASE_URL=https://<api-id>.execute-api.ap-southeast-2.amazonaws.com
+```
+Lalu jalankan `cd frontend && npm run dev` untuk mengoperasikan aplikasi web terhubung langsung ke AWS.
 
-# Mode AWS Learner Lab / Akun AWS Penuh menggunakan API Gateway HTTP API
-.\infra\deploy.ps1 -UseLabRole -EndpointMode ApiGateway
+### 3. Uji Konektivitas, Persistensi, Keamanan, & Failure/Recovery
+```powershell
+# Uji endpoint CRUD dasar
+.\infra\verify.ps1 -ApiUrl "https://<api-id>.execute-api.ap-southeast-2.amazonaws.com"
 
-# Uji seluruh endpoint CRUD ke URL hasil output deploy
-.\infra\verify.ps1 -ApiUrl "<ApiEndpoint-dari-output-deploy>"
+# Uji persistensi DynamoDB+S3, blokir akses publik S3 (403), validasi input (400), & recovery (404 -> 200)
+.\infra\test-security-recovery.ps1 -ApiUrl "https://<api-id>.execute-api.ap-southeast-2.amazonaws.com"
+```
+
+### 4. Cleanup Resource AWS
+Setelah selesai pengambilan bukti pengujian dan rekaman video demo, hapus seluruh resource AWS agar tidak menimbulkan biaya:
+```powershell
+.\infra\cleanup.ps1 -Region ap-southeast-2
+```
+Atau secara manual melalui AWS CLI:
+```powershell
+aws s3 rm s3://lab-component-inventory-images-<account-id>-ap-southeast-2 --recursive --region ap-southeast-2
+aws cloudformation delete-stack --stack-name lab-component-inventory --region ap-southeast-2
+aws s3 rb s3://labventroy-artifacts-<account-id>-ap-southeast-2 --force --region ap-southeast-2
 ```
