@@ -192,6 +192,14 @@ Resources:
       RouteKey: 'DELETE /items/{id}'
       Target: !Sub 'integrations/${LabInventoryIntegration}'
 
+  RoutePostUploadUrl:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: UseApiGateway
+    Properties:
+      ApiId: !Ref LabInventoryHttpApi
+      RouteKey: 'POST /items/{id}/upload-url'
+      Target: !Sub 'integrations/${LabInventoryIntegration}'
+
   DefaultStage:
     Type: AWS::ApiGatewayV2::Stage
     Condition: UseApiGateway
