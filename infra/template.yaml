@@ -68,6 +68,33 @@ Resources:
               - '*'
             MaxAge: 3600
 
+  # 1C. Amazon S3 (Static Website Hosting for React SPA)
+  LabFrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub '${AWS::StackName}-web-${AWS::AccountId}-${AWS::Region}'
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: false
+        RestrictPublicBuckets: false
+
+  LabFrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LabFrontendBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: PublicReadForStaticWebsite
+            Effect: Allow
+            Principal: '*'
+            Action: s3:GetObject
+            Resource: !Sub '${LabFrontendBucket.Arn}/*'
+
   # 2. IAM Execution Role (Least Privilege)
   LambdaExecutionRole:
     Type: AWS::IAM::Role
@@ -269,3 +296,9 @@ Outputs:
   ImagesBucketName:
     Description: Private Amazon S3 Bucket for Component Photos
     Value: !Ref LabImagesBucket
+  FrontendBucketName:
+    Description: Amazon S3 Bucket for React SPA Static Hosting
+    Value: !Ref LabFrontendBucket
+  FrontendWebsiteUrl:
+    Description: Public HTTP URL for React SPA Static Website
+    Value: !GetAtt LabFrontendBucket.WebsiteURL

@@ -13,14 +13,16 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($AccountId)) {
 }
 
 $ImagesBucket = "$StackName-images-$AccountId-$Region"
+$FrontendBucket = "$StackName-web-$AccountId-$Region"
 $ArtifactsBucket = "labventroy-artifacts-$AccountId-$Region"
 
 $prevPref = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 
-# 1. Empty private images S3 bucket so CloudFormation can delete it cleanly
-Write-Host "[1/3] Emptying images bucket s3://$ImagesBucket..." -ForegroundColor Cyan
+# 1. Empty S3 buckets so CloudFormation can delete them cleanly
+Write-Host "[1/3] Emptying S3 buckets ($ImagesBucket, $FrontendBucket)..." -ForegroundColor Cyan
 aws s3 rm "s3://$ImagesBucket" --recursive --region $Region *> $null
+aws s3 rm "s3://$FrontendBucket" --recursive --region $Region *> $null
 
 # 2. Delete CloudFormation stack (DynamoDB, S3 Images Bucket, Lambda, IAM Role, API Gateway)
 Write-Host "[2/3] Deleting CloudFormation stack '$StackName'..." -ForegroundColor Cyan

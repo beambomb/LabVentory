@@ -11,7 +11,8 @@ Sistem manajemen inventaris komponen elektronika berbasis cloud *serverless* unt
 
 ```mermaid
 flowchart LR
-    User["Asisten Lab<br/>React + TypeScript SPA"] <-->|"1. HTTPS JSON + CORS"| APIGW["Amazon API Gateway<br/>HTTP API v2<br/>POST/GET/PUT/DELETE /items<br/>POST /items/{id}/upload-url"]
+    S3Web["Amazon S3<br/>Static Website Hosting<br/>React + TypeScript SPA"] -.->|"Serves SPA"| User
+    User["Asisten Lab<br/>Browser"] <-->|"1. HTTPS JSON + CORS"| APIGW["Amazon API Gateway<br/>HTTP API v2<br/>POST/GET/PUT/DELETE /items<br/>POST /items/{id}/upload-url"]
     User <-->|"4. Upload / View Foto via Pre-signed URL"| S3[("Amazon S3<br/>Private Bucket<br/>Component Photos")]
 
     subgraph AWS["AWS Cloud — ap-southeast-2 Default Managed Network"]
@@ -124,12 +125,10 @@ npm run dev
 ```powershell
 # Deploy API Gateway HTTP API + IAM Least-Privilege + Lambda + DynamoDB + S3
 .\infra\deploy.ps1 -Region ap-southeast-2 -EndpointMode ApiGateway
+
+# Build & Deploy Frontend React SPA ke Amazon S3 Static Website Hosting
+.\infra\deploy-frontend.ps1 -Region ap-southeast-2
 ```
-Setelah `ApiEndpoint` muncul di output, salin ke `frontend/.env`:
-```env
-VITE_API_BASE_URL=https://<api-id>.execute-api.ap-southeast-2.amazonaws.com
-```
-Lalu jalankan `cd frontend && npm run dev` untuk mengoperasikan aplikasi web terhubung langsung ke AWS.
 
 ### 3. Uji Konektivitas, Persistensi, Keamanan, & Failure/Recovery
 ```powershell
