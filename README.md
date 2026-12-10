@@ -33,7 +33,24 @@ flowchart LR
 - **IAM Execution Role:** Role dengan prinsip *least privilege* pada `template.yaml` untuk `PutItem`, `GetItem`, `Scan`, `UpdateItem`, `DeleteItem`, akses objek S3 pada bucket terkait, serta pengiriman log ke CloudWatch.
 - **Amazon CloudWatch Logs:** Menyimpan log eksekusi, latensi, serta pelacakan error dari AWS Lambda.
 - **AWS CloudFormation:** Mengelola seluruh provisioning dan cleanup infrastruktur secara otomatis dan *reproducible*.
-- **Frontend Client — React SPA:** Vite, React, dan TypeScript dengan arsitektur *Separation of Concerns* (`types`, `api`, `utils`, `hooks`, `components`) yang terhubung ke endpoint HTTPS API Gateway.
+- **Frontend Client — React SPA:** Vite, React, dan TypeScript dengan arsitektur *Separation of Concerns* (`types`, `api`, `utils`, `hooks`, `components`) yang di-host statis di **Amazon S3 Static Website Hosting** dan terhubung ke endpoint HTTPS API Gateway.
+
+---
+
+## Evolusi Arsitektur (Before vs. After) & Trade-offs
+
+Bagian ini merangkum perubahan dari **Tahap 1 (Design & Initial Connectivity di AWS Academy Sandbox)** ke **Tahap 2 (Final As-Built Deployment di AWS Free Plan `ap-southeast-2`)**:
+
+| Komponen | Before (Tahap 1 — Sandbox) | After (Tahap 2 — Final As-Built) | Alasan & Trade-off |
+| :--- | :--- | :--- | :--- |
+| **HTTPS Entrypoint** | AWS Lambda Function URL (`EndpointMode=FunctionUrl`) | **Amazon API Gateway (HTTP API v2)** | Di Sandbox, `apigateway:POST` dibatasi IAM sehingga Function URL dipakai sebagai *workaround*. Setelah batas hilang, API Gateway dipilih karena menangani routing eksplisit dan CORS *preflight* (`OPTIONS`) langsung di gateway sebelum memicu Lambda, serta menyediakan metrik HTTP (`4xx`/`5xx`) terpisah. Trade-off-nya konfigurasi template IaC lebih panjang dibanding Function URL tunggal. |
+| **IAM Execution Role** | Pre-configured `LabRole` | **Dedicated Least-Privilege Role** (`lab-component-inventory-lambda-role`) | `LabRole` di Sandbox memiliki izin luas karena `iam:CreateRole` dibatasi. Di implementasi akhir dibuat role khusus dengan izin minimal: hanya 5 aksi DynamoDB pada ARN tabel terkait, 3 aksi S3 pada ARN bucket foto, dan CloudWatch Logs. |
+| **Frontend Client** | Belum tersedia UI (uji via PowerShell `verify.ps1`) | **React + TypeScript SPA di Amazon S3 Static Website Hosting** | Memungkinkan Asisten Lab mengelola stok, filter barang menipis, dan upload foto langsung dari browser tanpa menjalankan server lokal. Trade-off-nya endpoint S3 Website memakai HTTP (untuk HTTPS custom domain dapat ditambahkan CloudFront di depan S3). |
+
+### Trade-off Desain Utama
+- **Amazon DynamoDB On-Demand vs. RDS SQL:** Dipilih DynamoDB karena model data hanya 1 tabel tanpa relasi `JOIN`, bebas biaya *idle* (*pay-per-request*), dan Lambda tidak perlu masuk ke dalam VPC/NAT Gateway sehingga *cold-start* dan latensi tetap rendah.
+- **AWS Lambda Go (`provided.al2023`) vs. Runtime Managed (Node.js/Python):** Binary Go terkompilasi (`bootstrap`) menghasilkan *init duration* cepat dan pemakaian memori rendah (~35–36 MB) dalam 1 fungsi modular (*Lambdalith* dengan *Separation of Concerns*).
+- **Amazon S3 Privat + Pre-signed URL vs. Public S3 / Blob di Database:** Foto komponen disimpan di bucket S3 privat (`BlockPublicAcls: true`) sehingga akses langsung tanpa tanda tangan ditolak (`403 Forbidden`). Upload dan preview berjalan langsung dari browser ke S3 lewat Pre-signed URL berbatas waktu 15 menit, menjaga payload Lambda tetap ringan.
 
 ---
 
