@@ -47,10 +47,7 @@ Bagian ini merangkum perubahan dari **Tahap 1 (Design & Initial Connectivity di 
 | **IAM Execution Role** | Pre-configured `LabRole` | **Dedicated Least-Privilege Role** (`lab-component-inventory-lambda-role`) | `LabRole` di Sandbox memiliki izin luas karena `iam:CreateRole` dibatasi. Di implementasi akhir dibuat role khusus dengan izin minimal: hanya 5 aksi DynamoDB pada ARN tabel terkait, 3 aksi S3 pada ARN bucket foto, dan CloudWatch Logs. |
 | **Frontend Client** | Belum tersedia UI (uji via PowerShell `verify.ps1`) | **React + TypeScript SPA di Amazon S3 Static Website Hosting** | Memungkinkan Asisten Lab mengelola stok, filter barang menipis, dan upload foto langsung dari browser tanpa menjalankan server lokal. Trade-off-nya endpoint S3 Website memakai HTTP (untuk HTTPS custom domain dapat ditambahkan CloudFront di depan S3). |
 
-### Trade-off Desain Utama
-- **Amazon DynamoDB On-Demand vs. RDS SQL:** Dipilih DynamoDB karena model data hanya 1 tabel tanpa relasi `JOIN`, bebas biaya *idle* (*pay-per-request*), dan Lambda tidak perlu masuk ke dalam VPC/NAT Gateway sehingga *cold-start* dan latensi tetap rendah.
-- **AWS Lambda Go (`provided.al2023`) vs. Runtime Managed (Node.js/Python):** Binary Go terkompilasi (`bootstrap`) menghasilkan *init duration* cepat dan pemakaian memori rendah (~35–36 MB) dalam 1 fungsi modular (*Lambdalith* dengan *Separation of Concerns*).
-- **Amazon S3 Privat + Pre-signed URL vs. Public S3 / Blob di Database:** Foto komponen disimpan di bucket S3 privat (`BlockPublicAcls: true`) sehingga akses langsung tanpa tanda tangan ditolak (`403 Forbidden`). Upload dan preview berjalan langsung dari browser ke S3 lewat Pre-signed URL berbatas waktu 15 menit, menjaga payload Lambda tetap ringan.
+---
 
 ---
 
